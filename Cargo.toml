@@ -1,0 +1,38 @@
+[package]
+name = "laravel-slug"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MIT"
+authors = ["Özkan Özcan"]
+description = "OzSuite: URL slug generation for Laravel Rust: Turkish-aware transliteration, unique slugs and model integration"
+repository = "https://github.com/ozkanozcan/laravel-slug-rust"
+documentation = "https://docs.rs/laravel-slug"
+readme = "README.md"
+keywords = ["laravel", "slug", "slugify", "transliteration", "ozsuite"]
+categories = ["web-programming", "text-processing", "database"]
+include = ["src/**", "examples/**", "tests/**", "Cargo.toml", "README.md", "CHANGELOG.md", "LICENSE"]
+
+[features]
+default = ["laravel"]
+# The Laravel Rust integration: config section, service provider and the model hooks. The framework's `database`
+# feature does not compile without a backend in 0.1.4, so this enables the SQLite backend (also used by the tests).
+laravel = ["dep:laravel-rust", "laravel-rust/database-sqlite"]
+# Extra backends for the model lookups (an application normally enables its own on `laravel-rust`).
+database-postgres = ["laravel", "laravel-rust/database-postgres"]
+database-mysql = ["laravel", "laravel-rust/database-mysql"]
+
+[dependencies]
+laravel-rust = { version = "0.1", default-features = false, optional = true }
+deunicode = "1"
+thiserror = "2"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }
+
+[[example]]
+name = "model"
+required-features = ["laravel"]
+
+[[example]]
+name = "plain"

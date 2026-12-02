@@ -1,6 +1,6 @@
 # laravel-slug
 
-> Part of **OzSuite**, open-source packages for Laravel Rust by Özkan Özcan. See [all OzSuite packages](https://github.com/ozkanozcan/laravel-rust-packages).
+> Part of **OzSuite**, open-source packages for Laravel Rust by Özkan Özcan. A community package, not an official Laravel package. See [all OzSuite packages](https://github.com/ozkanozcan/laravel-rust-packages).
 
 URL slugs for [Laravel Rust](https://laravel.com/rust): transliteration that is correct for Turkish, German and
 Cyrillic, unique slugs (`post`, `post-2`, `post-3`), and a model integration that fills a slug column when a row is

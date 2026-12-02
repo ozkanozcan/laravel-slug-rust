@@ -205,15 +205,22 @@ A complete example is in [`examples/model.rs`](examples/model.rs); the framework
 
 | Feature | Default | Enables |
 | --- | --- | --- |
-| `laravel` | yes | `SlugConfig`, `SlugServiceProvider`, `HasSlug`, the hook functions and `generate_for`. Depends on `laravel-rust` with default features off and the SQLite backend on (see below). |
-| `database-postgres` | no | `laravel-rust/database-postgres`. |
-| `database-mysql` | no | `laravel-rust/database-mysql`. |
+| `laravel` | yes | `SlugConfig`, `SlugServiceProvider`, `HasSlug`, the hook functions and `generate_for`. Enables `laravel-rust/database` (models need it) but no backend. |
+| `sqlite` | yes | `laravel-rust/database-sqlite`. |
+| `postgres` | no | `laravel-rust/database-postgres`. |
+| `mysql` | no | `laravel-rust/database-mysql`. |
 
 With `--no-default-features` you get `Slugifier`, `SlugOptions`, `Locale`, `transliterate` and `SlugLookup` only.
 
-`laravel-rust` 0.1.4 does not compile its `database` feature without a backend, and models need `database`, so the
-`laravel` feature enables the SQLite backend. Applications keep their own backend (Cargo unifies features); the
-crate's lookups use the model query builder, so they run on whatever connection the model uses.
+`laravel-rust` 0.1.4 does not compile its `database` feature without a backend, so one of `sqlite` (default), `postgres` or
+`mysql` must be on, or you enable a backend on `laravel-rust` yourself. For a PostgreSQL application:
+
+```toml
+laravel-slug = { version = "0.1", default-features = false, features = ["laravel", "postgres"] }
+```
+
+(`database-postgres` and `database-mysql` still work as aliases.) The crate's lookups use the model query builder, so
+they run on whatever connection the model uses. The crate's own tests always run on the in-memory SQLite.
 
 ## Testing
 

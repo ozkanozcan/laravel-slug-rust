@@ -2,9 +2,17 @@
 
 > Part of **OzSuite**, open-source packages for Laravel Rust by Özkan Özcan. A community package, not an official Laravel package. See [all OzSuite packages](https://github.com/ozkanozcan/laravel-rust-packages).
 
-URL slugs for [Laravel Rust](https://laravel.com/rust): transliteration that is correct for Turkish, German and
-Cyrillic, unique slugs (`post`, `post-2`, `post-3`), and a model integration that fills a slug column when a row is
-created. The core works without the framework.
+The Laravel Rust counterpart of [spatie/laravel-sluggable](https://github.com/spatie/laravel-sluggable) (created by
+Freek Van der Herten and Spatie, MIT licensed): generate unique URL slugs when models are saved, with the same
+options. Transliteration is correct for Turkish, German and Cyrillic, and the core works without the framework.
+
+Two APIs live in this crate and both stay supported:
+
+- [`laravel_slug::spatie`](#spatie-compatible-api): the option names and behavior of `spatie/laravel-sluggable`
+  (`generate_slugs_from`, `save_slugs_to`, `extra_scope`, `find_by_slug` and so on). Start here if you know the PHP
+  package.
+- The original API (`HasSlug`, `SlugSettings`, `SLUG_*` configuration) below, with Turkish-aware rules, reserved
+  words and a `slug` config section.
 
 > **Beta notice.** Laravel Rust (`laravel-rust` 0.1.x) is in beta and its API may change before 1.0. All framework
 > code in this crate lives in the `integration` module behind the `laravel` feature, so a framework change only
@@ -85,7 +93,141 @@ numeric suffix in use (never below `first_suffix`), like the PHP package. The su
 so leave a few characters of room in the column. Two concurrent requests can still pick the same slug: keep a unique
 index on the column and retry on a violation.
 
-## Laravel Rust
+## Spatie-compatible API
+
+`laravel_slug::spatie` follows `spatie/laravel-sluggable`: a `HasSlug` trait, a `SlugOptions` builder and the same
+option names in snake case. Implement `HasSlug` for the model, return the options, and forward the model's hooks
+(Laravel Rust has no trait that boots model events by itself, so the hooks are wired once, in one line):
+
+```rust
+use laravel::db::Builder;
+use laravel::model::model;
+use laravel_slug::spatie::{HasSlug, SlugOptions};
+
+#[model(hooks)]
+pub struct Post {
+    pub id: i64,
+    pub title: String,
+    #[default] // lets `create!` leave the slug out; the hook fills it in
+    pub slug: String,
+}
+
+laravel_slug::slug_hooks!(Post); // implements `Hooks` with the slug hooks
+
+impl HasSlug for Post {
+    fn slug_options() -> SlugOptions<Self> {
+        SlugOptions::create()
+            .generate_slugs_from(Post::title)
+            .save_slugs_to(Post::slug)
+    }
+
+    fn set_slug(&mut self, slug: String) { self.slug = slug; }
+    fn slug_query() -> Builder<Self> { Post::query() }
+}
+```
+
+`create!(Post { title: "Hello, World!" })` stores `hello-world`; the next one stores `hello-world-1`. A model that
+needs its own hooks implements `Hooks` by hand and calls `laravel_slug::spatie::creating(draft).await` and
+`laravel_slug::spatie::updating(self, changes).await`. Implement either this trait or the original
+`laravel_slug::HasSlug` for a model, not both.
+
+### Options
+
+| PHP (`SlugOptions`) | Rust | Default |
+| --- | --- | --- |
+| `create()` | `SlugOptions::create()` | |
+| `generateSlugsFrom('title')`, array | `generate_slugs_from(Post::title)`, `(Post::first, Post::last)` or `Vec<Field>` | required |
+| `generateSlugsFrom(fn)` | `generate_slugs_from_closure(\|input\| ..)` | |
+| `saveSlugsTo('slug')` | `save_slugs_to(Post::slug)` | required |
+| `allowDuplicateSlugs()` | `allow_duplicate_slugs()` | unique |
+| `slugsShouldBeNoLongerThan(n)` | `slugs_should_be_no_longer_than(n)` | 250 |
+| `usingSeparator('_')` | `using_separator("_")` | `-` |
+| `usingLanguage('tr')` | `using_language(Locale::Turkish)` or `using_language_code("tr")` | `en` |
+| `doNotGenerateSlugsOnCreate()` | `do_not_generate_slugs_on_create()` | on |
+| `doNotGenerateSlugsOnUpdate()` | `do_not_generate_slugs_on_update()` | on |
+| `preventOverwrite()` | `prevent_overwrite()` | off |
+| `startSlugSuffixFrom(n)` | `start_slug_suffix_from(n)` | 1 |
+| `useSuffixOnFirstOccurrence()` | `use_suffix_on_first_occurrence()` | off |
+| `extraScope(fn($query))` | `extra_scope(\|query, input\| ..)` | none |
+| `skipGenerateWhen(fn)` | `skip_generate_when(\|input\| ..)` | none |
+| `usingSuffixGenerator(fn)` | `using_suffix_generator(\|slug, iteration\| ..)` | none |
+| `selfHealing($separator)` | `self_healing("-")` | off |
+
+Closures receive a `SlugInput`, which reads a column of the row being written: `input.get(Post::tenant_id)` or
+`input.text(Post::title)`. It is a create's draft in the creating hook and the model in the updating hook.
+
+```rust
+SlugOptions::create()
+    .generate_slugs_from((Person::first_name, Person::last_name)) // joined with the separator
+    .save_slugs_to(Person::slug)
+    .using_language(Locale::Turkish)
+    .slugs_should_be_no_longer_than(40)
+    .extra_scope(|query, input| match input.get(Person::tenant_id) {
+        Some(tenant) => query.filter(Person::tenant_id.eq(*tenant)),
+        None => query,
+    })
+    .skip_generate_when(|input| input.text(Person::first_name).is_some_and(|name| name.starts_with("draft")))
+```
+
+Behavior follows the PHP package:
+
+- The source text is cut to the maximum length **before** it is slugified, and the unique suffix is not counted.
+- A taken slug gets the first free number from `start_slug_suffix_from`: `post`, `post-1`, `post-2`. A gap left by a
+  deleted row is filled.
+- The slug follows its source on every update, unless the update sets a slug itself (it becomes the base and is made
+  unique), `prevent_overwrite` is on and the slug is set, or updates are switched off. The row itself never counts as
+  taken. A column counts as set when it is not empty, because a Rust `String` has no `null`.
+- A slug set in `create!` is the base for the unique check, like in PHP. Soft-deleted rows count as taken (Laravel Rust
+  has no soft-delete scope that would hide them).
+- `using_suffix_generator` checks one candidate per query, with the base slug and the attempt number from `0`.
+  A generator that never finds a free slug gives up after 10,000 attempts with an error.
+- Invalid options (no source, no slug column, a zero maximum length) fail the write with `Error::InvalidOption`.
+
+Differences from PHP: when the source produces no slug (empty or punctuation only) no slug is written, where PHP
+writes `-1`; options reference typed columns (`Post::slug`) instead of strings; related-model fields (`author.name`)
+are not loaded, so use `generate_slugs_from_closure` over a column that holds the text, or `generate_for`.
+
+### Finding and route keys
+
+```rust
+let post = Post::find_by_slug("hello-world").await?;                       // Option<Post>
+let post = Post::find_by_slug_or_fail("hello-world").await?;               // ModelNotFound, answers 404
+let post = Post::find_by_slug_with("hello-world", |query| {                // $additionalQuery
+    query.filter(Post::published.eq(true))
+}).await?;
+post.generate_slug().await?;                                               // generateSlug(), does not save
+```
+
+For route model binding by slug, set `#[model(route_key = "slug")]` on the model. With `self_healing("-")`,
+`post.slug_route_key()` is `hello-world-42` (the slug and the key) and
+`Post::resolve_slug_route_binding(value)` finds the row by the key, returning `Binding::Found(post)`,
+`Binding::Stale(post)` when the slug part is outdated (redirect to `post.slug_route_key()`, PHP answers `308`) or
+`Binding::NotFound`. Without self-healing, `slug_route_key()` is the slug and `resolve_slug_route_binding` is
+`find_by_slug`.
+
+### Translatable slugs
+
+`HasTranslatableSlug` is not ported. `spatie/laravel-sluggable` builds it on `spatie/laravel-translatable`, which
+stores a translation per locale in a JSON column and keeps a current app locale. Laravel Rust 0.1 has neither a
+translations mechanism (no translatable attributes, no `lang` files, no current application locale) nor a typed
+accessor for one key of a JSON column, so there is nothing for the trait to hook into. For a multilingual site keep
+one row per locale, with a `locale` column and `extra_scope` so each language has its own unique slugs, or store the
+slugs in a related table.
+
+### Not ported
+
+`HasSlugWithUuids`, `HasSlugWithUlids` and the translatable variants: Rust models pick their key type
+(`i64`, `Uuid`, `Ulid`, `String`) per model and the same `HasSlug` handles all of them, so no variant is needed. The
+`#[Sluggable]` attribute has no Rust counterpart; options come from `slug_options()`. The `SelfHealing` facade and its
+stale-URL redirect handler belong to the HTTP layer: act on `Binding::Stale` in your route.
+
+### Standalone helpers
+
+These do not need a database and are available without the `laravel` feature: `slugify_source` (`Str::slug` with a
+locale), `source_string` (join and cut), `next_free_slug` (the suffix algorithm over a list), `build_route_key` and
+`extract_route_key`.
+
+## Laravel Rust (original API)
 
 Register the provider in `src/app.rs`. It is optional, it only adds the `slug` config section:
 
@@ -198,25 +340,25 @@ let own = laravel_slug::generate_for::<Post>("Hello World").ignoring(post.id).aw
 
 `generate_for` uses the model's `slug_settings()`, or `.with_settings(..)`.
 
-A complete example is in [`examples/model.rs`](examples/model.rs); the framework-free one is
-[`examples/plain.rs`](examples/plain.rs).
+Complete examples: [`examples/model.rs`](examples/model.rs), [`examples/spatie.rs`](examples/spatie.rs) and, without the
+framework, [`examples/plain.rs`](examples/plain.rs).
 
 ## Feature flags
 
 | Feature | Default | Enables |
 | --- | --- | --- |
-| `laravel` | yes | `SlugConfig`, `SlugServiceProvider`, `HasSlug`, the hook functions and `generate_for`. Enables `laravel-rust/database` (models need it) but no backend. |
+| `laravel` | yes | The `spatie` module, `SlugConfig`, `SlugServiceProvider`, `HasSlug`, the hook functions and `generate_for`. Enables `laravel-rust/database` (models need it) but no backend. |
 | `sqlite` | yes | `laravel-rust/database-sqlite`. |
 | `postgres` | no | `laravel-rust/database-postgres`. |
 | `mysql` | no | `laravel-rust/database-mysql`. |
 
-With `--no-default-features` you get `Slugifier`, `SlugOptions`, `Locale`, `transliterate` and `SlugLookup` only.
+With `--no-default-features` you get `Slugifier`, `SlugOptions`, `Locale`, `transliterate`, `SlugLookup` and the standalone helpers only.
 
 `laravel-rust` 0.1.4 does not compile its `database` feature without a backend, so one of `sqlite` (default), `postgres` or
 `mysql` must be on, or you enable a backend on `laravel-rust` yourself. For a PostgreSQL application:
 
 ```toml
-laravel-slug = { version = "0.1", default-features = false, features = ["laravel", "postgres"] }
+laravel-slug = { version = "0.2", default-features = false, features = ["laravel", "postgres"] }
 ```
 
 (`database-postgres` and `database-mysql` still work as aliases.) The crate's lookups use the model query builder, so
@@ -238,4 +380,5 @@ OzSuite is a family of open-source packages for Laravel Rust, maintained by Özk
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). The API mirrors `spatie/laravel-sluggable` (MIT, Copyright (c) Spatie bvba); its notice is in
+[NOTICE](NOTICE).

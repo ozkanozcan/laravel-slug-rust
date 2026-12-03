@@ -18,6 +18,9 @@ pub enum Error {
     /// A custom suffix strategy returned a suffix that is already taken.
     #[error("The suffix strategy produced [{0}], which is already taken.")]
     SuffixTaken(String),
+    /// The slug options are incomplete or invalid, for example no source field or no slug column.
+    #[error("Invalid slug options: {0}.")]
+    InvalidOption(&'static str),
 }
 
 impl Error {

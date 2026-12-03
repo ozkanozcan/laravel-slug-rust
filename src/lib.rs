@@ -10,6 +10,9 @@
 //! - The **`laravel` feature** (on by default) adds the integration in [`integration`]: the `slug` config section,
 //!   [`SlugServiceProvider`] and the [`HasSlug`] trait that fills a model's slug column from its model hooks.
 //!
+//! The [`spatie`] module (also behind `laravel`) is the Laravel Rust counterpart of `spatie/laravel-sluggable`: the
+//! same `HasSlug` trait and `SlugOptions` builder, with the PHP option names in snake case.
+//!
 //! ```
 //! use laravel_slug::{Locale, SlugOptions, Slugifier};
 //!
@@ -19,6 +22,7 @@
 //! ```
 
 mod error;
+mod generate;
 mod options;
 mod slugifier;
 mod transliterate;
@@ -28,13 +32,44 @@ mod unique;
 pub mod integration;
 
 pub use error::{Error, Result, UnknownLocale};
+pub use generate::{build_route_key, extract_route_key, next_free_slug, slugify_source, source_string};
 pub use options::{SlugMethod, SlugOptions, SuffixContext, SuffixMethod};
 pub use slugifier::{Slugifier, slugify, slugify_with};
 pub use transliterate::{Locale, transliterate};
 pub use unique::SlugLookup;
 
 #[cfg(feature = "laravel")]
+pub use integration::spatie;
+
+#[cfg(feature = "laravel")]
 pub use integration::{
     GenerateFor, HasSlug, Scope, SlugConfig, SlugServiceProvider, SlugSettings, Source, SourceText, creating,
     generate_for, updating,
 };
+
+/// Implements the model's `Hooks` with the slug hooks of the [`spatie`] module, for a model that needs no other hook.
+///
+/// ```ignore
+/// #[model(hooks)]
+/// pub struct Post { /* .. */ }
+///
+/// laravel_slug::slug_hooks!(Post);
+/// ```
+///
+/// A model that also needs a `deleting` hook or its own logic implements `Hooks` by hand and calls
+/// [`spatie::creating`] and [`spatie::updating`].
+#[cfg(feature = "laravel")]
+#[macro_export]
+macro_rules! slug_hooks {
+    ($model:ty) => {
+        impl ::laravel::model::Hooks for $model {
+            async fn creating(draft: &mut ::laravel::model::Draft<Self>) -> ::laravel::Result<()> {
+                $crate::spatie::creating(draft).await
+            }
+
+            async fn updating(&mut self, changes: &::laravel::model::Changes<Self>) -> ::laravel::Result<()> {
+                $crate::spatie::updating(self, changes).await
+            }
+        }
+    };
+}

@@ -1,6 +1,6 @@
 [package]
 name = "laravel-slug"
-version = "0.1.2"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT"
@@ -11,14 +11,14 @@ documentation = "https://docs.rs/laravel-slug"
 readme = "README.md"
 keywords = ["laravel", "slug", "slugify", "transliteration", "ozsuite"]
 categories = ["web-programming", "text-processing", "database"]
-include = ["src/**", "examples/**", "tests/**", "Cargo.toml", "README.md", "CHANGELOG.md", "LICENSE"]
+include = ["src/**", "examples/**", "tests/**", "Cargo.toml", "README.md", "CHANGELOG.md", "LICENSE", "NOTICE"]
 
 [features]
 default = ["laravel", "sqlite"]
 # The Laravel Rust integration: config section, service provider and the model hooks. It needs a database backend on
 # `laravel-rust`: the framework's `database` feature does not compile without one in 0.1.4. Pick one of the three
 # features below, or enable a backend on `laravel-rust` yourself.
-laravel = ["dep:laravel-rust", "laravel-rust/database"]
+laravel = ["dep:laravel-rust", "dep:serde", "laravel-rust/database"]
 # SQLite backend (on by default, so existing users keep working).
 sqlite = ["laravel", "laravel-rust/database-sqlite"]
 # PostgreSQL backend: `default-features = false, features = ["laravel", "postgres"]` builds without SQLite.
@@ -32,6 +32,7 @@ database-mysql = ["mysql"]
 [dependencies]
 laravel-rust = { version = "0.1", default-features = false, optional = true }
 deunicode = "1"
+serde = { version = "1", optional = true }
 thiserror = "2"
 
 [dev-dependencies]
@@ -45,3 +46,7 @@ required-features = ["laravel"]
 
 [[example]]
 name = "plain"
+
+[[example]]
+name = "spatie"
+required-features = ["laravel"]

@@ -7,6 +7,7 @@ mod config;
 mod model;
 mod provider;
 mod source;
+pub mod spatie;
 
 pub use config::{SlugConfig, SlugSettings};
 pub use model::{GenerateFor, HasSlug, creating, generate_for, updating};

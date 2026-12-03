@@ -4,6 +4,22 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project follows
 [Semantic Versioning](https://semver.org/) (0.x releases may change the API between minor versions).
 
+## [0.2.0] - 2026-12-02
+
+### Added
+
+- The `spatie` module, the API of `spatie/laravel-sluggable`: the `HasSlug` trait, the `SlugOptions` builder
+  (`generate_slugs_from`, `generate_slugs_from_closure`, `save_slugs_to`, `allow_duplicate_slugs`,
+  `slugs_should_be_no_longer_than`, `using_separator`, `using_language`, `do_not_generate_slugs_on_create`,
+  `do_not_generate_slugs_on_update`, `prevent_overwrite`, `start_slug_suffix_from`, `use_suffix_on_first_occurrence`,
+  `extra_scope`, `skip_generate_when`, `using_suffix_generator`, `self_healing`), the creating and updating hooks, the
+  `slug_hooks!` macro, `find_by_slug`, `find_by_slug_with`, `find_by_slug_or_fail`, `generate_slug`, `slug_route_key`
+  and `resolve_slug_route_binding`. The original API is unchanged.
+- Standalone helpers: `slugify_source`, `source_string`, `next_free_slug`, `build_route_key`, `extract_route_key`.
+- `Error::InvalidOption` for incomplete slug options.
+- NOTICE with the `spatie/laravel-sluggable` copyright and license text.
+- `HasTranslatableSlug` is not ported: Laravel Rust has no translations mechanism. See the README.
+
 ## [0.1.2] - 2026-12-02
 
 ### Changed
